@@ -158,7 +158,7 @@ def back_trigger_devin_desktop(folder_name, parsed_envvars, username, use_next=F
 if __name__ == "__main__":
     argparser = argparse.ArgumentParser(description="Back open devin-desktop window through ssh tunnel")
     argparser.add_argument("folder_name", help="The foldername to open in devin-desktop")
-    argparser.add_argument("username", help="The username to use for the connection", default=None, type=str, nargs="?")
+    argparser.add_argument("username", help="The local SSH username for the reverse tunnel", default=None, type=str, nargs="?")
     argparser.add_argument("--next", help="Use devin-desktop-next instead of devin-desktop", action="store_true")
 
     args = argparser.parse_args()

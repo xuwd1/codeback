@@ -146,7 +146,7 @@ def back_trigger_vscode(folder_name, parsed_envvars, username):
 if __name__ == "__main__":
     argparser = argparse.ArgumentParser(description="Back open vscode window through ssh tunnel")
     argparser.add_argument("folder_name", help="The foldername to open in vscode")
-    argparser.add_argument("username", help="The username to use for the connection", default=None, type=str, nargs="?")
+    argparser.add_argument("username", help="The local SSH username for the reverse tunnel", default=None, type=str, nargs="?")
 
     args = argparser.parse_args()
     folder_name = pathlib.Path(args.folder_name).resolve().absolute()
@@ -154,4 +154,3 @@ if __name__ == "__main__":
     parsed_envvars = ParsedEnvVars()
     
     raise SystemExit(back_trigger_vscode(folder_name, parsed_envvars, args.username))
-    

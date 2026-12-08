@@ -2,6 +2,7 @@ import importlib.machinery
 import importlib.util
 import os
 import pathlib
+import shlex
 import stat
 import subprocess
 import sys
@@ -134,6 +135,45 @@ class ConnectTests(unittest.TestCase):
 
 
 class BackScriptsTests(unittest.TestCase):
+    def test_editors_reuse_explicit_ssh_destination(self):
+        host = "david-zenbook.local"
+        target = f"david@{host}"
+        folder = pathlib.Path("/home/david/my project")
+        launchers = (
+            (codeback_mod, codeback_mod.back_trigger_vscode),
+            (cursorback_mod, cursorback_mod.back_trigger_cursor),
+            (devinback_mod, devinback_mod.back_trigger_devin_desktop),
+            (zedback_mod, zedback_mod.back_trigger_zeditor),
+        )
+        for connect_args in ((target,), (host, "david")):
+            with self.subTest(connect_args=connect_args):
+                with (
+                    mock.patch.object(connect_mod, "DEFAULT_USERNAME", "davxu"),
+                    mock.patch.object(connect_mod, "allocate_remote_reverse_port", return_value=56789),
+                    mock.patch.object(connect_mod, "gather_local_ssh_pubkeys", return_value=()),
+                    mock.patch.object(connect_mod.os, "execvpe") as connect_ssh,
+                ):
+                    connect_mod.connect_and_set_auto_reverse_port(*connect_args)
+
+                _, connect_command, session_env = connect_ssh.call_args.args
+                self.assertEqual(connect_command[3], target)
+                for mod, launch in launchers:
+                    with self.subTest(editor=mod.__name__):
+                        with (
+                            mock.patch.dict(mod.os.environ, session_env, clear=True),
+                            mock.patch.object(mod, "adjust_ssh_known_hosts"),
+                            mock.patch.object(mod.subprocess, "run") as reverse_ssh,
+                        ):
+                            launch(folder, mod.ParsedEnvVars(), None)
+
+                        command = reverse_ssh.call_args.args[0]
+                        self.assertEqual(command[:4], ["ssh", "davxu@localhost", "-p", "56789"])
+                        editor_args = shlex.split(command[4])
+                        if mod is zedback_mod:
+                            self.assertEqual(editor_args[-1], f"ssh://{target}/{folder}")
+                        else:
+                            self.assertEqual(editor_args[-3:], ["--remote", f"ssh-remote+{target}", str(folder)])
+
     def test_parsed_envvars_handles_macos_client_without_display_vars(self):
         env = {
             "CODEBACK_SOURCE_ADDR": "devbox",

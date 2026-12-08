@@ -5,9 +5,9 @@
 1. On your local machine:
 ```zsh
 
-connect remote-host 
-# !! It is expected that your ssh config/key is properly setup that a username is not needed
-# Now you can see you are ssh connected to the remote host
+connect remote-user@remote-host
+# Equivalent: connect remote-host remote-user
+# Use connect remote-host when your SSH configuration supplies the username.
 ```
 
 2. On the remote host:
@@ -16,6 +16,8 @@ codeback ./workspace
 # !! It is also expected that your remote host has a proper ssh config/key setup
 # Now a vscode window should open up on your local machine with the remote workspace dir opened
 ```
+
+The editor reuses the SSH destination from `connect`. An optional username after the workspace path in any `*back` command selects the local account for the reverse tunnel.
 
 ## Installation
 
@@ -32,7 +34,7 @@ The `connect` script works as the following:
     - `CODEBACK_XAUTHORITY`: contains a copy of local machine's `XAUTHORITY` envvar
     - `CODEBACK_XDISPLAY`: contains the local machine's `DISPLAY` envvar
     - `CODEBACK_WAYLAND_DISPLAY`: contains the local machine's `WAYLAND_DISPLAY` envvar
-    - `CODEBACK_SOURCE_ADDR` : contains the hostname that the local used for connecting to the remote host
+    - `CODEBACK_SOURCE_ADDR` contains the SSH destination used by `connect`, including the remote username when supplied explicitly.
     - `CODEBACK_REVERSE_PORT`: contains the port number on the remote host where the reverse tunnel is established
 
   - For the remote host to accept the envvars, `99-codeback.conf` has to be put inside `/etc/ssh/sshd_config.d/` directory.

@@ -190,11 +190,12 @@ def gather_local_ssh_pubkeys():
     return ecdsa_pubkey, ed25519_pubkey, rsa_pubkey
 
 def connect_and_set_auto_reverse_port(server_name, username=None, connection_port = None):
+    target = format_ssh_target(server_name, username)
     reverse_port = allocate_remote_reverse_port(server_name, username, connection_port)
     
     # get passed envvars
     envvar_codeback_reverse_port = CodeBackReversePort(reverse_port)
-    envvar_codeback_source_addr = CodeBackSourceAddr(server_name)
+    envvar_codeback_source_addr = CodeBackSourceAddr(target)
     envvar_codeback_xauthority = CodeBackXAuthority.get_default()
     envvar_codeback_xdisplay = CodeBackXDisplay.get_default()
     envvar_codeback_wayland_display = CodeBackWaylandDisplay.get_default()
@@ -220,7 +221,6 @@ def connect_and_set_auto_reverse_port(server_name, username=None, connection_por
     for envvar in envvar_list:
         ssh_connect_command_ev[envvar.env_var_name] = envvar.env_var_value
 
-    target = format_ssh_target(server_name, username)
     ssh_connect_command = ["ssh", "-R", f"{reverse_port}:localhost:22", target] + ["-oSendEnv={}".format(envvar.env_var_name) for envvar in envvar_list]
     # print(ssh_connect_command)
 
@@ -235,8 +235,8 @@ def connect_and_set_auto_reverse_port(server_name, username=None, connection_por
 
 if __name__ == "__main__":
     argparser = argparse.ArgumentParser(description="Connect to a remote server")
-    argparser.add_argument("server_name", help="The server to connect to")
-    argparser.add_argument("username", help="The username to use for the connection", default=None, type=str, nargs="?")
+    argparser.add_argument("server_name", help="SSH destination (host, SSH alias, or user@host)")
+    argparser.add_argument("username", help="The remote SSH username", default=None, type=str, nargs="?")
 
     args = argparser.parse_args()
     server_name = args.server_name

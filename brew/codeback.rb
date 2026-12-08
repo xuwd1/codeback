@@ -2,7 +2,7 @@ class Codeback < Formula
   desc "Efficiency tool for connecting to remote servers and opening remote editor windows"
   homepage "https://github.com/xuwd1/codeback"
   url "https://github.com/xuwd1/codeback.git", branch: "master"
-  version "0.4"
+  version "0.5"
   license "GPL-3.0-or-later"
 
   def install
