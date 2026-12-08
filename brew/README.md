@@ -41,3 +41,25 @@ Homebrew cannot write directly to `/etc/ssh/sshd_config.d/`. If you connect *to*
 sudo mkdir -p /etc/ssh/sshd_config.d
 sudo cp "$(brew --prefix)/share/codeback/99-codeback.conf" /etc/ssh/sshd_config.d/99-codeback.conf
 ```
+
+## Uninstall
+
+Run the helper script to uninstall `codeback`, clear its Homebrew cache, and remove the `local/codeback` Tap:
+
+```zsh
+./brew/uninstall.sh
+```
+
+Or run the commands manually:
+
+```zsh
+brew uninstall codeback
+brew cleanup -s local/codeback/codeback
+brew untap local/codeback
+```
+
+Note: If you previously copied `99-codeback.conf` into `/etc/ssh/sshd_config.d/`, remove it manually as well:
+
+```zsh
+sudo rm -f /etc/ssh/sshd_config.d/99-codeback.conf
+```
