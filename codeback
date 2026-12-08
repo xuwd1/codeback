@@ -1,13 +1,28 @@
-#! /usr/bin/python3
+#! /usr/bin/env python3
 
 import argparse
+import getpass
 import shlex
 import subprocess
 import os
 import pathlib
 from datetime import datetime
 
-DEFAULT_USERNAME = os.getlogin()
+try:
+    DEFAULT_USERNAME = os.getlogin()
+except OSError:
+    DEFAULT_USERNAME = getpass.getuser()
+
+CANDIDATE_PATHS = [
+    "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+    "$HOME/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+    "/opt/homebrew/bin/code",
+    "/usr/local/bin/code",
+    "/usr/bin/code",
+    "$HOME/.local/bin/code",
+    "/snap/bin/code",
+]
+FALLBACK_NAMES = ["code"]
 
 
 def get_envvar(envvar_name:str):
@@ -17,17 +32,19 @@ def get_envvar(envvar_name:str):
     return os.environ.get(envvar_name)
 
 def get_optional_envvar(envvar_name:str):
-    if envvar_name not in os.environ:
+    val = os.environ.get(envvar_name)
+    if val is None or val == "" or val == "NULL":
         return None
-    return os.environ.get(envvar_name)
+    return val
 
 class ParsedEnvVars:
     def __init__(self):
-        self.xauthority = get_envvar("CODEBACK_XAUTHORITY")
-        self.xdisplay = get_envvar("CODEBACK_XDISPLAY")
-        self.wayland_display = get_envvar("CODEBACK_WAYLAND_DISPLAY")
+        self.xauthority = get_optional_envvar("CODEBACK_XAUTHORITY")
+        self.xdisplay = get_optional_envvar("CODEBACK_XDISPLAY")
+        self.wayland_display = get_optional_envvar("CODEBACK_WAYLAND_DISPLAY")
         self.source_addr = get_envvar("CODEBACK_SOURCE_ADDR")
         self.reverse_port = get_envvar("CODEBACK_REVERSE_PORT")
+        self.local_user = get_optional_envvar("CODEBACK_LOCAL_USER")
 
         # new: passed local pubkeys
         self.local_ecdsa_pubkey = get_optional_envvar("CODEBACK_LOCAL_ECDSA_PUBKEY")
@@ -40,9 +57,33 @@ def normalize_pubkey(pubkey):
         return None
     return f"{parts[0]} {parts[1]}"
 
-def format_shell_command(env_vars, argv):
-    assignments = [f"{name}={shlex.quote(value)}" for name, value in env_vars]
-    return " ".join(assignments + [shlex.quote(arg) for arg in argv])
+def format_remote_launch_command(env_vars, candidate_paths, fallback_names, argv, label):
+    quoted_candidates = " ".join(f'"{path}"' for path in candidate_paths)
+    fallback_checks = " ".join(
+        f'if p=$(command -v "{name}" 2>/dev/null); then exec "$p" "$@"; fi;'
+        for name in fallback_names
+    )
+    script = (
+        f'for p in {quoted_candidates}; do '
+        'if [ -x "$p" ]; then exec "$p" "$@"; fi; '
+        'done; '
+        'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin"; '
+        f'{fallback_checks} '
+        f'echo "{label}: could not find executable" >&2; '
+        'exit 127'
+    )
+    env_assignments = [
+        f"{name}={shlex.quote(value)}"
+        for name, value in env_vars
+        if value is not None and value != "" and value != "NULL"
+    ]
+    parts = (["env"] + env_assignments if env_assignments else []) + [
+        "sh",
+        "-c",
+        shlex.quote(script),
+        "_",
+    ] + [shlex.quote(arg) for arg in argv]
+    return " ".join(parts)
 
 def adjust_ssh_known_hosts(
         parsed_envvars,
@@ -50,6 +91,7 @@ def adjust_ssh_known_hosts(
         do_backup = True
     ):
     known_host_file_path = pathlib.Path(known_host_file_path)
+    known_host_file_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if do_backup and known_host_file_path.exists():
         now = datetime.now()
         backup_filename = pathlib.Path("/tmp/known_hosts_bak_{}".format(now.strftime("%Y-%m-%d-%H-%M-%S")))
@@ -68,38 +110,48 @@ def adjust_ssh_known_hosts(
             pubkey_record_string = f"{host} {pubkey}"
             known_hosts_file.write(pubkey_record_string + "\n")
 
+def resolve_target_username(cli_username, parsed_envvars):
+    if cli_username:
+        return cli_username
+    if parsed_envvars.local_user:
+        return parsed_envvars.local_user
+    return DEFAULT_USERNAME
+
 def back_trigger_vscode(folder_name, parsed_envvars, username):
     adjust_ssh_known_hosts(parsed_envvars)
-    ssh_connect_command = ["ssh", f"{username}@localhost", "-p", f"{parsed_envvars.reverse_port}"]
-    remote_command = format_shell_command(
+    target_username = resolve_target_username(username, parsed_envvars)
+    ssh_connect_command = ["ssh", f"{target_username}@localhost", "-p", f"{parsed_envvars.reverse_port}"]
+    remote_command = format_remote_launch_command(
         [
             ("XAUTHORITY", parsed_envvars.xauthority),
             ("DISPLAY", parsed_envvars.xdisplay),
             ("WAYLAND_DISPLAY", parsed_envvars.wayland_display),
         ],
+        CANDIDATE_PATHS,
+        FALLBACK_NAMES,
         [
-            "/usr/bin/code",
             "-n",
             "--remote",
             "ssh-remote+" + parsed_envvars.source_addr,
             str(folder_name),
         ],
+        "codeback",
     )
 
     ssh_command = ssh_connect_command + [remote_command]
     # print(ssh_command)
 
-    subprocess.run(ssh_command)
+    return subprocess.run(ssh_command).returncode
 
 if __name__ == "__main__":
     argparser = argparse.ArgumentParser(description="Back open vscode window through ssh tunnel")
     argparser.add_argument("folder_name", help="The foldername to open in vscode")
-    argparser.add_argument("username", help="The username to use for the connection", default=DEFAULT_USERNAME, type=str, nargs="?")
+    argparser.add_argument("username", help="The username to use for the connection", default=None, type=str, nargs="?")
 
     args = argparser.parse_args()
     folder_name = pathlib.Path(args.folder_name).resolve().absolute()
 
     parsed_envvars = ParsedEnvVars()
     
-    back_trigger_vscode(folder_name, parsed_envvars, args.username)
+    raise SystemExit(back_trigger_vscode(folder_name, parsed_envvars, args.username))
     
