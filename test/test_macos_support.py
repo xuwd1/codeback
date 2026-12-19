@@ -23,6 +23,7 @@ def load_script_module(name: str):
 
 
 connect_mod = load_script_module("connect")
+agyback_mod = load_script_module("agyback")
 codeback_mod = load_script_module("codeback")
 cursorback_mod = load_script_module("cursorback")
 devinback_mod = load_script_module("devinback")
@@ -140,6 +141,7 @@ class BackScriptsTests(unittest.TestCase):
         target = f"david@{host}"
         folder = pathlib.Path("/home/david/my project")
         launchers = (
+            (agyback_mod, agyback_mod.back_trigger_antigravity_ide),
             (codeback_mod, codeback_mod.back_trigger_vscode),
             (cursorback_mod, cursorback_mod.back_trigger_cursor),
             (devinback_mod, devinback_mod.back_trigger_devin_desktop),
@@ -180,7 +182,7 @@ class BackScriptsTests(unittest.TestCase):
             "CODEBACK_REVERSE_PORT": "56789",
             "CODEBACK_LOCAL_USER": "davxu",
         }
-        for mod in (codeback_mod, cursorback_mod, devinback_mod, zedback_mod):
+        for mod in (agyback_mod, codeback_mod, cursorback_mod, devinback_mod, zedback_mod):
             with mock.patch.dict(mod.os.environ, env, clear=True):
                 parsed = mod.ParsedEnvVars()
                 self.assertIsNone(parsed.xauthority)
@@ -260,6 +262,31 @@ class BackScriptsTests(unittest.TestCase):
         res = subprocess.run(["/bin/sh", "-c", cmd_str], env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
         self.assertEqual(res.returncode, 127)
         self.assertIn("zedback: could not find executable", res.stderr)
+
+    def test_agyback_uses_antigravity_ide_candidates(self):
+        env = {
+            "CODEBACK_SOURCE_ADDR": "linux-box",
+            "CODEBACK_REVERSE_PORT": "56789",
+            "CODEBACK_LOCAL_USER": "davxu",
+        }
+        with mock.patch.dict(agyback_mod.os.environ, env, clear=True):
+            parsed = agyback_mod.ParsedEnvVars()
+            with mock.patch.object(agyback_mod, "adjust_ssh_known_hosts"):
+                with mock.patch.object(
+                    agyback_mod.subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess(args=["ssh"], returncode=0),
+                ) as run_mock:
+                    rc = agyback_mod.back_trigger_antigravity_ide(
+                        pathlib.Path("/home/david/repo"), parsed, None
+                    )
+        self.assertEqual(rc, 0)
+        ssh_cmd = run_mock.call_args[0][0]
+        self.assertEqual(ssh_cmd[:4], ["ssh", "davxu@localhost", "-p", "56789"])
+        self.assertIn("/Applications/Antigravity IDE.app/Contents/Resources/app/bin/antigravity-ide", ssh_cmd[4])
+        self.assertIn("/usr/bin/antigravity-ide", ssh_cmd[4])
+        self.assertEqual(agyback_mod.FALLBACK_NAMES, ["antigravity-ide"])
+        self.assertIn("agyback: could not find executable", ssh_cmd[4])
 
     def test_devinback_next_uses_next_candidates(self):
         env = {

@@ -1,6 +1,6 @@
 pkgname=codeback
 pkgrel=1
-pkgver=0.5
+pkgver=0.6
 pkgdesc="efficiency tool for connecting to remote servers and back calling vscode remote session"
 url=""
 arch=(x86_64)
@@ -20,8 +20,10 @@ source=(
   "file://${PKGBUILD_DIR}/../zedback"
   "file://${PKGBUILD_DIR}/../cursorback"
   "file://${PKGBUILD_DIR}/../devinback"
+  "file://${PKGBUILD_DIR}/../agyback"
 )
 sha256sums=(
+  'SKIP'
   'SKIP'
   'SKIP'
   'SKIP'
@@ -36,5 +38,6 @@ package() {
   install -Dm755 $srcdir/zedback $pkgdir/usr/bin/zedback
   install -Dm755 $srcdir/cursorback $pkgdir/usr/bin/cursorback
   install -Dm755 $srcdir/devinback $pkgdir/usr/bin/devinback
+  install -Dm755 $srcdir/agyback $pkgdir/usr/bin/agyback
   install -Dm644 $srcdir/99-codeback.conf $pkgdir/etc/ssh/sshd_config.d/99-codeback.conf
 }
